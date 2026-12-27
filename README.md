@@ -1,10 +1,19 @@
 # Unsloth Fine-Tuning Demo
 
+![Train a model to call tools. Examples, fine-tuning, inference.](docs/workflow.svg)
+
+With [uv](https://docs.astral.sh/uv/) and Make, run these commands from the repository root. Python 3.14 is the default. The serving-format test fetches a tokenizer. Training requires Linux and an NVIDIA GPU.
+
+```sh
+make setup
+make test
+```
+
 This repository fine-tunes NVIDIA's [Llama-3.1-Nemotron-Nano-4B-v1.1](https://huggingface.co/nvidia/Llama-3.1-Nemotron-Nano-4B-v1.1) for function calling with [Unsloth](https://docs.unsloth.ai/), LoRA on a 4-bit base, and TRL's `SFTTrainer`. The training data is [glaive-function-calling-v2](https://huggingface.co/datasets/glaiveai/glaive-function-calling-v2). It accompanies the article [LLM Fine-Tuning Guide](https://slavadubrov.com/blog/2026/01/04/llm-fine-tuning-guide/).
 
 ## Requirements
 
-- Python 3.10 to 3.12 and [uv](https://docs.astral.sh/uv/)
+- For GPU training, use Python 3.12 and [uv](https://docs.astral.sh/uv/)
 - Linux (or WSL2) with an NVIDIA GPU. Unsloth trains on CUDA only.
 
 ## Quick start

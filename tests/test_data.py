@@ -46,6 +46,12 @@ NO_TOOL_ROW = {
 }
 
 
+@pytest.mark.parametrize("payload", ["null", "[]", "false"])
+def test_non_object_call_is_dropped(payload):
+    example = {"system": "", "chat": f"ASSISTANT: <functioncall> {payload}"}
+    assert to_text(example, object()) == {"text": ""}
+
+
 def test_tools_come_from_the_system_column():
     _, tools = to_messages(TOOL_ROW)
     assert [t["function"]["name"] for t in tools] == ["get_news_headlines", "get_random_quote"]

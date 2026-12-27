@@ -38,3 +38,9 @@ select = ["E", "F", "I", "UP"]
 
 [tool.pytest.ini_options]
 pythonpath = ["src"]
+
+[dependency-groups]
+dev = ["ruff", "pyrefly", "skylos", "pytest"]
+
+[tool.uv]
+exclude-newer = "7 days"
