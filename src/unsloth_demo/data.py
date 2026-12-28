@@ -89,7 +89,9 @@ def load_glaive_dataset(tokenizer, max_samples: int | None = None):
     from datasets import load_dataset
 
     print(f"Loading {DATASET_NAME} dataset...")
-    dataset = load_dataset(DATASET_NAME, split="train")
+    dataset = load_dataset(
+        DATASET_NAME, revision="e7f4b6456019f5d8bcb991ef0dd67d8ff23221ac", split="train"
+    )
 
     if max_samples:
         dataset = dataset.shuffle(seed=RANDOM_SEED).select(range(min(max_samples, len(dataset))))

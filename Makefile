@@ -13,10 +13,11 @@ lint:
 
 types:
 	# Check the inference client without installing the GPU-only vLLM runtime.
-	uv run --locked --with openai==2.14.0 pyrefly check
+	uv run --locked --with openai==2.14.0 --with unsloth==2026.12.13 pyrefly check
 
+# Skylos and the optional vLLM server use incompatible MCP versions.
 scan:
-	SKYLOS_NO_TELEMETRY=1 uv run --locked skylos . -a --gate --no-upload --no-clipboard --format concise
+	SKYLOS_NO_TELEMETRY=1 uvx --from skylos==5.13.0 skylos . --exclude .skylos/cache -a --gate --no-upload --no-clipboard --format concise
 
 test:
 	uv run --locked pytest -q

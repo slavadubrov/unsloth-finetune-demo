@@ -2,6 +2,8 @@
 
 ![Train a model to call tools. Examples, fine-tuning, inference.](docs/workflow.svg)
 
+The lockfile pins the [Pillow security fix](https://github.com/python-pillow/Pillow/commit/f1d7ae17507a9131ee5f7599dd045a6ef4d40e08) until a patched wheel is available. Install Git, a C compiler and the JPEG and zlib development headers before running uv. On Ubuntu, run `sudo apt install git build-essential libjpeg-dev zlib1g-dev`. On macOS, install the Xcode command line tools and run `brew install jpeg-turbo`.
+
 With [uv](https://docs.astral.sh/uv/) and Make, run these commands from the repository root. Python 3.14 is the default. The serving-format test fetches a tokenizer. Training requires Linux and an NVIDIA GPU.
 
 ```sh
@@ -13,7 +15,8 @@ This repository fine-tunes NVIDIA's [Llama-3.1-Nemotron-Nano-4B-v1.1](https://hu
 
 ## Requirements
 
-- For GPU training, use Python 3.12 and [uv](https://docs.astral.sh/uv/)
+- Use Python 3.12 through 3.14 for the CPU tests. For GPU training, use Python 3.12 and [uv](https://docs.astral.sh/uv/). The CUDA dependencies have no s390x wheels.
+- The current lock still has dependency advisories. Use only the pinned dataset and model. Keep the demo server local. Run `make scan` to see the current list.
 - Linux (or WSL2) with an NVIDIA GPU. Unsloth trains on CUDA only.
 
 ## Quick start
@@ -21,13 +24,13 @@ This repository fine-tunes NVIDIA's [Llama-3.1-Nemotron-Nano-4B-v1.1](https://hu
 ```bash
 git clone https://github.com/slavadubrov/unsloth-finetune-demo.git
 cd unsloth-finetune-demo
-uv sync
+uv sync --locked --python 3.12
 
 # Train on 1,000 random rows, then also save a merged model and a GGUF file
-uv run finetune --max-samples 1000 --merge --gguf q4_k_m
+uv run --locked --python 3.12 finetune --max-samples 1000 --merge --gguf q4_k_m
 
 # First check: ask the adapter to call the demo tool
-uv run infer --prompt "Book a flight to Tokyo"
+uv run --locked --python 3.12 infer --prompt "Book a flight to Tokyo"
 ```
 
 Every `finetune` run trains. `--merge` and `--gguf` add exports after training; there is no export-only command.
@@ -48,7 +51,7 @@ The template fix: the model card's template renders a past tool call as `{"name"
 | Run flag        | Directory                                           | Load with                                                   |
 | --------------- | --------------------------------------------------- | ----------------------------------------------------------- |
 | (always)        | `outputs/unsloth-nemotron-function-calling/`        | `uv run infer`, vLLM `--enable-lora` (needs the base model) |
-| `--merge`       | `outputs/unsloth-nemotron-function-calling-merged/` | `uv run infer --model ...`, vLLM, `lm_eval`, Transformers   |
+| `--merge`       | `outputs/unsloth-nemotron-function-calling-merged/` | `uv run --locked --python 3.12 infer --model ...`, vLLM, `lm_eval`, Transformers   |
 | `--gguf q4_k_m` | `outputs/unsloth-nemotron-function-calling-gguf/`   | llama.cpp, Ollama                                           |
 
 Other GGUF options: `q5_k_m`, `q8_0`, `f16`.
@@ -56,7 +59,7 @@ Other GGUF options: `q5_k_m`, `q8_0`, `f16`.
 ## Check the adapter
 
 ```bash
-uv run infer --prompt "Book a flight to Tokyo"
+uv run --locked --python 3.12 infer --prompt "Book a flight to Tokyo"
 ```
 
 `infer` sends the prompt with one tool, `book_flight(destination)`, using the training template. A trained adapter should answer with `<TOOLCALL>[{"name": "book_flight", "arguments": {"destination": "Tokyo"}}]</TOOLCALL>`. Use `--model outputs/unsloth-nemotron-function-calling-merged` to check the merged model.
@@ -69,12 +72,13 @@ The model card serves tool calls with the `llama_nemotron_json` parser from its 
 # vLLM has its own dependencies; use a separate environment
 uv venv .venv-vllm --python 3.12
 source .venv-vllm/bin/activate
-uv pip install vllm huggingface_hub
+uv pip install "vllm>=0.35" huggingface_hub
 hf download nvidia/Llama-3.1-Nemotron-Nano-4B-v1.1 \
+    --revision d552708a9d575fa8d4a690b988fd870d65279f98 \
     llama_nemotron_nano_toolcall_parser.py --local-dir serving
 
 vllm serve nvidia/Llama-3.1-Nemotron-Nano-4B-v1.1 \
-    --trust-remote-code \
+    --revision d552708a9d575fa8d4a690b988fd870d65279f98 \
     --enable-lora \
     --lora-modules function-calling=./outputs/unsloth-nemotron-function-calling \
     --enable-auto-tool-choice \
