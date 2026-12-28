@@ -20,6 +20,17 @@ from unsloth_demo.config import (
 )
 
 
+def prompt_ids(tokenizer, prompt: str):
+    """Return a tensor, including with Transformers 5."""
+    return tokenizer.apply_chat_template(
+        [{"role": "user", "content": prompt}],
+        tools=[DEMO_TOOL],
+        add_generation_prompt=True,
+        return_tensors="pt",
+        return_dict=False,
+    )
+
+
 def run_unsloth_inference(args: argparse.Namespace):
     """Run inference using Unsloth."""
     from unsloth_demo.model import load_model_for_inference
@@ -31,11 +42,7 @@ def run_unsloth_inference(args: argparse.Namespace):
 
     print("Model loaded. Generating response...\n")
 
-    # Same template and tool format as the training rows
-    messages = [{"role": "user", "content": args.prompt}]
-    inputs = tokenizer.apply_chat_template(
-        messages, tools=[DEMO_TOOL], add_generation_prompt=True, return_tensors="pt"
-    ).to("cuda")
+    inputs = prompt_ids(tokenizer, args.prompt).to("cuda")
 
     # Generate and decode only the new tokens
     outputs = model.generate(input_ids=inputs, max_new_tokens=args.max_tokens)
@@ -56,7 +63,7 @@ def run_vllm_inference(args: argparse.Namespace):
 
     print(f"Connecting to vLLM server at: {args.base_url}")
 
-    client = OpenAI(base_url=args.base_url, api_key="dummy")
+    client = OpenAI(base_url=args.base_url, api_key="dummy", timeout=60.0)
 
     print(f"Sending prompt to model: {args.model}\n")
 

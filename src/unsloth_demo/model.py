@@ -43,7 +43,8 @@ def load_model_and_tokenizer(
         max_seq_length=max_seq_length,
         dtype=None,  # Auto-detect
         load_in_4bit=load_in_4bit,
-        trust_remote_code=True,
+        revision="d552708a9d575fa8d4a690b988fd870d65279f98" if model_name == MODEL_NAME else None,
+        trust_remote_code=False,
     )
     # Training rows, the saved tokenizer, and vLLM all use this one template.
     tokenizer.chat_template = CHAT_TEMPLATE_PATH.read_text()

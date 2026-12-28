@@ -15,8 +15,6 @@ them with `tokenizer.apply_chat_template`, so a training row uses the same templ
 import json
 import re
 
-from datasets import load_dataset
-
 from .config import DATASET_NAME, EVAL_FRACTION, RANDOM_SEED
 
 TURN = re.compile(r"(?:^|\n\n)(USER|ASSISTANT|FUNCTION RESPONSE): ?")
@@ -47,6 +45,8 @@ def parse_chat(chat: str) -> list[dict]:
         if marker == "ASSISTANT" and "<functioncall>" in text:
             before, _, payload = text.partition("<functioncall>")
             call = json.loads(QUOTED_ARGUMENTS.sub(r"\1\2", payload.strip()))
+            if not isinstance(call, dict):
+                raise ValueError("function call must be a JSON object")
             message["content"] = before.strip()
             message["tool_calls"] = [
                 {
@@ -86,8 +86,12 @@ def load_glaive_dataset(tokenizer, max_samples: int | None = None):
         tokenizer: Tokenizer of the model being trained; its chat template formats each row.
         max_samples: Use a random subset of this many rows. None for the full dataset.
     """
+    from datasets import load_dataset
+
     print(f"Loading {DATASET_NAME} dataset...")
-    dataset = load_dataset(DATASET_NAME, split="train")
+    dataset = load_dataset(
+        DATASET_NAME, revision="e7f4b6456019f5d8bcb991ef0dd67d8ff23221ac", split="train"
+    )
 
     if max_samples:
         dataset = dataset.shuffle(seed=RANDOM_SEED).select(range(min(max_samples, len(dataset))))

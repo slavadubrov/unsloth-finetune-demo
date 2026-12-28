@@ -8,6 +8,7 @@ import re
 
 import pytest
 
+from unsloth_demo.cli.inference import prompt_ids
 from unsloth_demo.config import CHAT_TEMPLATE_PATH, MODEL_NAME
 from unsloth_demo.data import to_messages, to_text
 
@@ -46,6 +47,12 @@ NO_TOOL_ROW = {
 }
 
 
+@pytest.mark.parametrize("payload", ["null", "[]", "false"])
+def test_non_object_call_is_dropped(payload):
+    example = {"system": "", "chat": f"ASSISTANT: <functioncall> {payload}"}
+    assert to_text(example, object()) == {"text": ""}
+
+
 def test_tools_come_from_the_system_column():
     _, tools = to_messages(TOOL_ROW)
     assert [t["function"]["name"] for t in tools] == ["get_news_headlines", "get_random_quote"]
@@ -73,9 +80,13 @@ def test_trailing_user_turn_is_dropped():
 
 def test_render_matches_the_serving_format():
     transformers = pytest.importorskip("transformers")
-    tokenizer = transformers.AutoTokenizer.from_pretrained(MODEL_NAME)
+    tokenizer = transformers.AutoTokenizer.from_pretrained(
+        MODEL_NAME, revision="d552708a9d575fa8d4a690b988fd870d65279f98"
+    )
     tokenizer.chat_template = CHAT_TEMPLATE_PATH.read_text()
 
+    ids = prompt_ids(tokenizer, "Book a flight")
+    assert ids.ndim == 2 and ids.shape[0] == 1 and ids.shape[1] > 0
     text = to_text(TOOL_ROW, tokenizer)["text"]
 
     assert not text.startswith(tokenizer.bos_token)  # the trainer adds BOS itself

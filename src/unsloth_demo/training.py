@@ -42,7 +42,7 @@ def train(
             eval_strategy="epoch",
             per_device_train_batch_size=BATCH_SIZE,
             gradient_accumulation_steps=GRADIENT_ACCUMULATION_STEPS,
-            warmup_ratio=WARMUP_RATIO,
+            warmup_steps=WARMUP_RATIO,
             num_train_epochs=NUM_EPOCHS,
             learning_rate=LEARNING_RATE,
             bf16=bf16,
