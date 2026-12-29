@@ -1,81 +1,99 @@
-# Unsloth Fine-Tuning Demo
+# Unsloth fine-tuning demo
 
-![Train a model to call tools. Examples, fine-tuning, inference.](docs/workflow.svg)
+Fine-tune a 4B model for function calling on one NVIDIA GPU, ask it for a tool call, and export it for vLLM and
+llama.cpp.
 
-The lockfile pins the [Pillow security fix](https://github.com/python-pillow/Pillow/commit/f1d7ae17507a9131ee5f7599dd045a6ef4d40e08) until a patched wheel is available. Install Git, a C compiler and the JPEG and zlib development headers before running uv. On Ubuntu, run `sudo apt install git build-essential libjpeg-dev zlib1g-dev`. On macOS, install the Xcode command line tools and run `brew install jpeg-turbo`.
+In function calling, the model answers with the name of a function and its arguments as JSON, and your program runs the
+function. This repository trains NVIDIA's
+[Llama-3.1-Nemotron-Nano-4B](https://huggingface.co/nvidia/Llama-3.1-Nemotron-Nano-4B-v1.1) for that with
+[Unsloth](https://unsloth.ai/docs) and LoRA. It is the example of my
+[fine-tuning guide](https://slavadubrov.com/blog/2026/01/04/llm-fine-tuning-guide/), for Python engineers who want to
+read and run a complete training.
 
-With [uv](https://docs.astral.sh/uv/) and Make, run these commands from the repository root. Python 3.14 is the default. The serving-format test fetches a tokenizer. Training requires Linux and an NVIDIA GPU.
+The training text comes from a chat template. NVIDIA publishes one with the model, and it has an error:
 
-```sh
-make setup
-make test
-```
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/diagrams/one-missing-brace.dark.svg">
+  <img alt="The same tool call, written by two chat templates. NVIDIA's template opens a brace for the call and never closes it, so json.loads stops and the server returns no tool call. The template of this repository adds the brace, and the server returns get_news_headlines for the United States. In the whole training data 0 of 83,660 calls are valid JSON with NVIDIA's template, and all 83,660 with this one." src="docs/diagrams/one-missing-brace.svg" width="840">
+</picture>
 
-This repository fine-tunes NVIDIA's [Llama-3.1-Nemotron-Nano-4B-v1.1](https://huggingface.co/nvidia/Llama-3.1-Nemotron-Nano-4B-v1.1) for function calling with [Unsloth](https://docs.unsloth.ai/), LoRA on a 4-bit base, and TRL's `SFTTrainer`. The training data is [glaive-function-calling-v2](https://huggingface.co/datasets/glaiveai/glaive-function-calling-v2). It accompanies the article [LLM Fine-Tuning Guide](https://slavadubrov.com/blog/2026/01/04/llm-fine-tuning-guide/).
+## See the error without a GPU
 
-## Requirements
-
-- Use Python 3.12 through 3.14 for the CPU tests. For GPU training, use Python 3.12 and [uv](https://docs.astral.sh/uv/). The CUDA dependencies have no s390x wheels.
-- The current lock still has dependency advisories. Use only the pinned dataset and model. Keep the demo server local. Run `make scan` to see the current list.
-- Linux (or WSL2) with an NVIDIA GPU. Unsloth trains on CUDA only.
-
-## Quick start
+You need Git and [uv](https://docs.astral.sh/uv/). `uv sync` downloads 270 MB on a Mac and 3.1 GB on Linux. The script
+downloads the model's tokenizer, 17 MB, and with `--all` also the training data, 271 MB.
 
 ```bash
 git clone https://github.com/slavadubrov/unsloth-finetune-demo.git
 cd unsloth-finetune-demo
-uv sync --locked --python 3.12
-
-# Train on 1,000 random rows, then also save a merged model and a GGUF file
-uv run --locked --python 3.12 finetune --max-samples 1000 --merge --gguf q4_k_m
-
-# First check: ask the adapter to call the demo tool
-uv run --locked --python 3.12 infer --prompt "Book a flight to Tokyo"
+uv sync
+uv run python scripts/check_template.py          # the two calls of the figure
+uv run python scripts/check_template.py --all    # all rows, 13 seconds after the download
 ```
 
-Every `finetune` run trains. `--merge` and `--gguf` add exports after training; there is no export-only command.
+The last command prints:
 
-## What the training run does
-
-1. Loads the base model in 4-bit and adds LoRA adapters (`r=16`, `alpha=32`, all attention and MLP projections).
-2. Sets the tokenizer's chat template to [`chat_template.jinja`](src/unsloth_demo/chat_template.jinja), the model card's tool-calling template with one fix (below).
-3. Converts each glaive row in [`data.py`](src/unsloth_demo/data.py). The function definitions in the `system` column become a `tools` list. The `chat` column becomes `messages`, and each `<functioncall>` becomes a structured `tool_calls` entry. Rows with malformed JSON are dropped (149 of 112,960).
-4. Renders each row with `tokenizer.apply_chat_template(messages, tools=tools)`. The tools appear in `<AVAILABLE_TOOLS>` and each call in `<TOOLCALL>`, the same format vLLM's Nemotron parser reads at serving time.
-5. Holds out 5% of the rows as an evaluation split (seed 42) and prints the first training row before training starts.
-6. Trains with `SFTConfig`: `max_length=4096`, no packing, full-sequence loss, held-out loss once per epoch. Held-out loss is a diagnostic. It does not show whether the tool calls are correct.
-
-The template fix: the model card's template renders a past tool call as `{"name": ..., "arguments": {...}` without the closing brace. The model would learn to emit that text, and the vLLM parser could not read it as JSON. The fixed template adds the brace. `tests/test_data.py` checks that every rendered `<TOOLCALL>` parses.
-
-## Outputs
-
-| Run flag        | Directory                                           | Load with                                                   |
-| --------------- | --------------------------------------------------- | ----------------------------------------------------------- |
-| (always)        | `outputs/unsloth-nemotron-function-calling/`        | `uv run infer`, vLLM `--enable-lora` (needs the base model) |
-| `--merge`       | `outputs/unsloth-nemotron-function-calling-merged/` | `uv run --locked --python 3.12 infer --model ...`, vLLM, `lm_eval`, Transformers   |
-| `--gguf q4_k_m` | `outputs/unsloth-nemotron-function-calling-gguf/`   | llama.cpp, Ollama                                           |
-
-Other GGUF options: `q5_k_m`, `q8_0`, `f16`.
-
-## Check the adapter
-
-```bash
-uv run --locked --python 3.12 infer --prompt "Book a flight to Tokyo"
+```text
+NVIDIA's template: 0 of 83,660 calls are valid JSON
+chat_template.jinja: 83,660 of 83,660 calls are valid JSON
 ```
 
-`infer` sends the prompt with one tool, `book_flight(destination)`, using the training template. A trained adapter should answer with `<TOOLCALL>[{"name": "book_flight", "arguments": {"destination": "Tokyo"}}]</TOOLCALL>`. Use `--model outputs/unsloth-nemotron-function-calling-merged` to check the merged model.
+## Train the model
 
-## Serve with vLLM
-
-The model card serves tool calls with the `llama_nemotron_json` parser from its `llama_nemotron_nano_toolcall_parser.py` plugin. Serve the adapter with that parser and this repository's template, so serving uses the format the adapter was trained on.
+You need Linux or WSL2 with an NVIDIA GPU, and about 50 GB of disk space: the model, the merged model and the two steps
+of the GGUF export take 9 GB each. The disk space is calculated. Time and GPU memory of a run are not measured.
 
 ```bash
-# vLLM has its own dependencies; use a separate environment
-uv venv .venv-vllm --python 3.12
+# Train on 1,000 random rows, then also save a merged model and a GGUF file.
+# Without --max-samples it trains on all 107,170 rows.
+uv run finetune --max-samples 1000 --merge --gguf q4_k_m
+
+# Give the adapter one tool, book_flight(destination), and a question.
+uv run infer --prompt "Book a flight to Tokyo"
+```
+
+The answer should be this call. It shows that the adapter loads and that the format is right:
+
+```text
+<TOOLCALL>[{"name": "book_flight", "arguments": {"destination": "Tokyo"}}]</TOOLCALL>
+```
+
+## What one run does
+
+1. [`model.py`](src/unsloth_demo/model.py) loads the model in 4-bit and adds a LoRA adapter to all attention and MLP
+   layers: rank 16, alpha 32, dropout 0.05. The run trains only the 30 million weights of the adapter.
+2. [`data.py`](src/unsloth_demo/data.py) turns each row of
+   [glaive-function-calling-v2](https://huggingface.co/datasets/glaiveai/glaive-function-calling-v2) into training text. A
+   row has two strings, the function definitions and the conversation.
+   [`chat_template.jinja`](src/unsloth_demo/chat_template.jinja) writes both in the format that the server uses later.
+   149 of the 112,960 rows are malformed and left out.
+3. 5% of the rows are held out. The command prints the first training row, so that you can check the format before the
+   training starts.
+4. [`training.py`](src/unsloth_demo/training.py) trains for three epochs with TRL: 2 rows per batch, one update for
+   every 4 batches, learning rate 2e-4. After each epoch it prints the loss on the held-out rows.
+5. The adapter is saved, and then the exports that you asked for. There is no separate command for an export.
+
+The adapter is in `outputs/unsloth-nemotron-function-calling`. The exports add `-merged` or `-gguf` to this name:
+
+| Option | Content of the folder | Use it with |
+| --- | --- | --- |
+| always | the adapter | `uv run infer`, vLLM |
+| `--merge` | the whole model in 16-bit | `uv run infer --model FOLDER`, Transformers 5 |
+| `--gguf q4_k_m`, or `q5_k_m`, `q8_0`, `f16` | a GGUF file, and the 16-bit model it was made from | llama.cpp, Ollama |
+
+## Serve the adapter with vLLM
+
+NVIDIA's parser for the tool calls imports a module that exists in vLLM 0.12.0 and not in 0.13.0. Version 0.12.0 has
+published vulnerabilities, [one of them critical](https://github.com/advisories/GHSA-4r2x-xpjr-7cvv). Use it only for a
+local test, in an environment of its own:
+
+```bash
+uv venv --python 3.12 .venv-vllm
+uv pip install --python .venv-vllm/bin/python "vllm==0.12.0" "huggingface-hub==0.36.0"
 source .venv-vllm/bin/activate
-uv pip install "vllm>=0.35" huggingface_hub
+
 hf download nvidia/Llama-3.1-Nemotron-Nano-4B-v1.1 \
-    --revision d552708a9d575fa8d4a690b988fd870d65279f98 \
-    llama_nemotron_nano_toolcall_parser.py --local-dir serving
+    llama_nemotron_nano_toolcall_parser.py \
+    --revision d552708a9d575fa8d4a690b988fd870d65279f98 --local-dir serving
 
 vllm serve nvidia/Llama-3.1-Nemotron-Nano-4B-v1.1 \
     --revision d552708a9d575fa8d4a690b988fd870d65279f98 \
@@ -85,39 +103,58 @@ vllm serve nvidia/Llama-3.1-Nemotron-Nano-4B-v1.1 \
     --tool-parser-plugin ./serving/llama_nemotron_nano_toolcall_parser.py \
     --tool-call-parser llama_nemotron_json \
     --chat-template ./src/unsloth_demo/chat_template.jinja \
+    --host 127.0.0.1 \
     --max-model-len 4096
 ```
 
-In another terminal, from the project environment:
+In a second terminal, `uv run --with openai infer-vllm` sends the same question and prints the call that the server
+found, `book_flight({"destination": "Tokyo"})`.
 
-```bash
-uv run --with openai infer-vllm --prompt "Book a flight to Tokyo"
-```
-
-`infer-vllm` sends the same `book_flight` tool and prints `message.tool_calls`. It prints `none` when the server parsed no call. To serve the merged model instead, replace the model path with `./outputs/unsloth-nemotron-function-calling-merged` and drop `--enable-lora` and `--lora-modules`.
+Do not serve the merged model with this vLLM version. It uses Transformers 4, which reads one position setting of the
+merged model wrongly: `rope_theta` becomes 10,000 instead of 3,565,775,107.
 
 ## Run the GGUF file
 
 ```bash
-ls outputs/unsloth-nemotron-function-calling-gguf/   # the file name depends on the Unsloth version
-llama-cli -m outputs/unsloth-nemotron-function-calling-gguf/MODEL_FILE.gguf \
-    -p "What's the weather in Tokyo?" --ctx-size 4096
+llama-cli -m outputs/unsloth-nemotron-function-calling-gguf/*.gguf \
+    -p "What's the weather in Tokyo?" --ctx-size 4096 --single-turn
 ```
 
-This checks a plain-text answer only. It does not test a tool call.
+This tests an answer in plain text. For a tool call, the program must also apply the chat template of the training.
 
-## Tests
+## Change the data, the model or the settings
 
-The tests run on CPU, without the GPU dependencies. The render test downloads the model's tokenizer.
+The settings are in [`config.py`](src/unsloth_demo/config.py).
+
+- **Your own data:** set `DATASET_NAME` and `DATASET_REVISION`, and rewrite `to_messages` in
+  [`data.py`](src/unsloth_demo/data.py). It gets one row and returns its messages and its tools in the OpenAI format.
+- **Another model:** set `MODEL_NAME` and `MODEL_REVISION`, and replace `chat_template.jinja`, which belongs to this
+  model. Then read the training row that `finetune` prints.
+- **Less GPU memory:** set `BATCH_SIZE` to 1 and `GRADIENT_ACCUMULATION_STEPS` to 8, or lower `MAX_SEQ_LENGTH`. The
+  longest row has 4,076 tokens, so the limit of 4,096 cuts none. 2,048 cuts 265 rows, and 1,024 cuts 8,662.
+- **A larger adapter:** raise `LORA_R`, and start vLLM with a higher `--max-lora-rank`. Its default is 16.
+
+## Limits
+
+- **There is no score.** The base model can already write tool calls, so a right answer does not show an improvement. My
+  [post-training-lab](https://github.com/slavadubrov/post-training-lab) compares a model before and after the training.
+- **Some held-out rows are also in the training rows.** The dataset repeats itself and the split is random: 630 of the
+  5,641 held-out rows have an exact copy.
+- **The loss counts every token.** 56% of the training tokens belong to the assistant. The model also learns to write the
+  definitions, the questions and the function results. The
+  [guide](https://slavadubrov.com/blog/2026/01/04/llm-fine-tuning-guide/#practical-demo-fine-tuning-with-unsloth) shows how
+  to count only the assistant's tokens.
+- **No full training run with the current lock file is recorded.** With it, `finetune --merge` and `infer` ran on a CPU
+  with a tiny model of random weights. Training on a GPU, the conversion to GGUF and vLLM were not tested. The guide used
+  the versions of commit [`4e678f4`](https://github.com/slavadubrov/unsloth-finetune-demo/blob/4e678f4/uv.lock): Unsloth
+  2025.12.10, Transformers 4.57.3 and TRL 0.24.0.
+
+## Development
 
 ```bash
-uv run --no-project --with pytest --with datasets --with transformers --with jinja2 pytest
+make setup    # the locked packages
+make check    # Ruff, Pyrefly, Skylos and the tests, without a GPU
 ```
 
-## Configuration
-
-All settings are in [`src/unsloth_demo/config.py`](src/unsloth_demo/config.py): model and dataset names, LoRA rank and alpha, sequence length, batch size, learning rate, evaluation share, and the demo tool. If training runs out of memory, lower `BATCH_SIZE` (and raise `GRADIENT_ACCUMULATION_STEPS` to keep the effective batch) or lower `MAX_SEQ_LENGTH`. With this tokenizer and template, the longest of the 112,811 rendered rows is 4,076 tokens (median 370), so 4096 truncates none of them.
-
-## License
-
-MIT
+One test trains a tiny model on the CPU. `make help` lists all targets. Python 3.14 is the default; 3.12 is the oldest
+supported version. [MIT license](LICENSE).
