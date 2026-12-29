@@ -4,7 +4,6 @@ This module handles loading the base model with Unsloth optimizations,
 applying LoRA adapters, and saving in various formats.
 """
 
-import glob
 import shutil
 from pathlib import Path
 
@@ -18,6 +17,8 @@ from .config import (
     LORA_TARGET_MODULES,
     MAX_SEQ_LENGTH,
     MODEL_NAME,
+    MODEL_REVISION,
+    RANDOM_SEED,
 )
 
 
@@ -43,7 +44,7 @@ def load_model_and_tokenizer(
         max_seq_length=max_seq_length,
         dtype=None,  # Auto-detect
         load_in_4bit=load_in_4bit,
-        revision="d552708a9d575fa8d4a690b988fd870d65279f98" if model_name == MODEL_NAME else None,
+        revision=MODEL_REVISION if model_name == MODEL_NAME else None,
         trust_remote_code=False,
     )
     # Training rows, the saved tokenizer, and vLLM all use this one template.
@@ -58,7 +59,7 @@ def load_model_and_tokenizer(
         lora_dropout=LORA_DROPOUT,
         bias="none",
         use_gradient_checkpointing="unsloth",
-        random_state=42,
+        random_state=RANDOM_SEED,
     )
 
     return model, tokenizer
@@ -124,10 +125,7 @@ def save_merged_model(model, tokenizer, output_dir: str):
 
 
 def save_gguf(model, tokenizer, output_dir: str, quantization: str = "q4_k_m"):
-    """Export model to GGUF format for llama.cpp.
-
-    GGUF models can run on CPU with llama.cpp, making them ideal
-    for edge deployment or systems without GPUs.
+    """Merge the adapter and convert the model to one GGUF file for llama.cpp.
 
     Args:
         model: Fine-tuned model with LoRA adapters.
@@ -135,23 +133,18 @@ def save_gguf(model, tokenizer, output_dir: str, quantization: str = "q4_k_m"):
         output_dir: Base directory (will append '-gguf').
         quantization: Quantization method (q4_k_m, q5_k_m, q8_0, f16).
     """
-
-    gguf_output = f"{output_dir}-gguf"
+    gguf_output = Path(f"{output_dir}-gguf")
     print(f"Exporting to GGUF ({quantization}) at {gguf_output}...")
-    model.save_pretrained_gguf(gguf_output, tokenizer, quantization_method=quantization)
+    export = model.save_pretrained_gguf(
+        str(gguf_output), tokenizer, quantization_method=quantization
+    )
 
-    # Unsloth saves GGUF files to the current working directory
-    # Move them to the specified output directory
-    gguf_output_path = Path(gguf_output)
-    gguf_output_path.mkdir(parents=True, exist_ok=True)
-
-    # Find and move all GGUF files from CWD to output directory
-    cwd_gguf_files = glob.glob("*.gguf")
-    for gguf_file in cwd_gguf_files:
-        src = Path(gguf_file)
-        dst = gguf_output_path / gguf_file
-        if src.exists():
-            shutil.move(str(src), str(dst))
-            print(f"  Moved {gguf_file} → {dst}")
-
-    print(f"✓ Saved GGUF to {gguf_output}")
+    # Unsloth leaves only the merged model in this folder. The GGUF file goes to a second folder,
+    # "<folder>_gguf", so move everything from there.
+    if not export["gguf_files"]:
+        raise RuntimeError("Unsloth wrote no GGUF file")
+    second_folder = Path(export["gguf_directory"])
+    for file in second_folder.iterdir():
+        shutil.move(file, gguf_output / file.name)
+        print(f"✓ Saved {gguf_output / file.name}")
+    second_folder.rmdir()

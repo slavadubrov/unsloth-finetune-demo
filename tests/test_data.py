@@ -1,15 +1,11 @@
-"""CPU-only checks for the data preparation. The render test downloads the model's tokenizer.
-
-Run: uv run --no-project --with pytest --with datasets --with transformers --with jinja2 pytest
-"""
+"""From a dataset row to the training text. The render tests use the model's tokenizer."""
 
 import json
-import re
 
 import pytest
+from check_template import read_calls
 
 from unsloth_demo.cli.inference import prompt_ids
-from unsloth_demo.config import CHAT_TEMPLATE_PATH, MODEL_NAME
 from unsloth_demo.data import to_messages, to_text
 
 # Two rows copied from glaiveai/glaive-function-calling-v2 (train split, trimmed).
@@ -78,13 +74,7 @@ def test_trailing_user_turn_is_dropped():
     assert [m["role"] for m in messages] == ["user", "assistant"]
 
 
-def test_render_matches_the_serving_format():
-    transformers = pytest.importorskip("transformers")
-    tokenizer = transformers.AutoTokenizer.from_pretrained(
-        MODEL_NAME, revision="d552708a9d575fa8d4a690b988fd870d65279f98"
-    )
-    tokenizer.chat_template = CHAT_TEMPLATE_PATH.read_text()
-
+def test_render_matches_the_serving_format(tokenizer):
     ids = prompt_ids(tokenizer, "Book a flight")
     assert ids.ndim == 2 and ids.shape[0] == 1 and ids.shape[1] > 0
     text = to_text(TOOL_ROW, tokenizer)["text"]
@@ -92,9 +82,13 @@ def test_render_matches_the_serving_format():
     assert not text.startswith(tokenizer.bos_token)  # the trainer adds BOS itself
     assert "<|im_start|>" not in text
     assert '<AVAILABLE_TOOLS>[{"name": "get_news_headlines"' in text
-    # The model card's vLLM parser (llama_nemotron_json) runs json.loads on this span.
-    calls = [json.loads(c) for c in re.findall(r"<TOOLCALL>(.*?)</TOOLCALL>", text, re.DOTALL)]
-    assert calls == [
+    assert read_calls(text) == [
         [{"name": "get_news_headlines", "arguments": {"country": "United States"}}],
         [{"name": "get_random_quote", "arguments": {}}],
     ]
+
+
+def test_published_template_writes_calls_that_are_not_json(published_tokenizer):
+    """The reason for chat_template.jinja. If this fails, NVIDIA has fixed its template."""
+    results = read_calls(to_text(TOOL_ROW, published_tokenizer)["text"])
+    assert [type(result) for result in results] == [json.JSONDecodeError] * 2

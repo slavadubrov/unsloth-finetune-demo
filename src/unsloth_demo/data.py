@@ -15,7 +15,7 @@ them with `tokenizer.apply_chat_template`, so a training row uses the same templ
 import json
 import re
 
-from .config import DATASET_NAME, EVAL_FRACTION, RANDOM_SEED
+from .config import DATASET_NAME, DATASET_REVISION, EVAL_FRACTION, RANDOM_SEED
 
 TURN = re.compile(r"(?:^|\n\n)(USER|ASSISTANT|FUNCTION RESPONSE): ?")
 # Most glaive calls quote the arguments object: "arguments": '{"city": "Paris"}'
@@ -89,9 +89,7 @@ def load_glaive_dataset(tokenizer, max_samples: int | None = None):
     from datasets import load_dataset
 
     print(f"Loading {DATASET_NAME} dataset...")
-    dataset = load_dataset(
-        DATASET_NAME, revision="e7f4b6456019f5d8bcb991ef0dd67d8ff23221ac", split="train"
-    )
+    dataset = load_dataset(DATASET_NAME, revision=DATASET_REVISION, split="train")
 
     if max_samples:
         dataset = dataset.shuffle(seed=RANDOM_SEED).select(range(min(max_samples, len(dataset))))

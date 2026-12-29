@@ -1,11 +1,16 @@
 .DEFAULT_GOAL := help
-.PHONY: help setup train infer format lint types scan test check
+.PHONY: help setup template train infer format lint types scan test check
 
 help: ## List the targets
 	@awk 'BEGIN {FS = ":.*## "} /^[a-z0-9_-]+:.*## / {printf "  %-10s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
 
 setup: ## Install the locked dependencies
 	uv sync --locked
+
+# ---- Without a GPU ----------------------------------------------------------------
+
+template: ## Compare NVIDIA's chat template with chat_template.jinja
+	uv run --locked python scripts/check_template.py
 
 # ---- Linux or WSL2 with an NVIDIA GPU -----------------------------------------------
 
@@ -31,7 +36,7 @@ types: ## Pyrefly
 scan: ## Skylos: secrets, security findings, vulnerable dependencies
 	SKYLOS_NO_TELEMETRY=1 uv run --locked skylos . -a --gate --no-upload --no-clipboard --format concise
 
-test: ## Unit tests
+test: ## Unit tests and one training run with a tiny model, about 10 seconds
 	uv run --locked pytest -q
 
 check: lint types scan test ## Every check; run it before a commit

@@ -42,7 +42,7 @@ def run_unsloth_inference(args: argparse.Namespace):
 
     print("Model loaded. Generating response...\n")
 
-    inputs = prompt_ids(tokenizer, args.prompt).to("cuda")
+    inputs = prompt_ids(tokenizer, args.prompt).to(model.device)
 
     # Generate and decode only the new tokens
     outputs = model.generate(input_ids=inputs, max_new_tokens=args.max_tokens)
@@ -136,7 +136,7 @@ def create_vllm_parser() -> argparse.ArgumentParser:
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Prerequisite: a running vLLM server that serves the adapter as "function-calling"
-with the model card's tool parser. See "Serve with vLLM" in README.md.
+with the model card's tool parser. See "Serve the adapter with vLLM" in README.md.
 
 Examples:
   infer-vllm                                      # Default settings

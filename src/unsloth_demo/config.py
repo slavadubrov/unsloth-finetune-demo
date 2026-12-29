@@ -13,8 +13,14 @@ from pathlib import Path
 MODEL_NAME = "nvidia/Llama-3.1-Nemotron-Nano-4B-v1.1"
 """Base model to fine-tune. Nemotron-Nano-4B is a 4B parameter model with 128K context."""
 
+MODEL_REVISION = "d552708a9d575fa8d4a690b988fd870d65279f98"
+"""Commit of the model repository. A new commit cannot change a run without a change here."""
+
 DATASET_NAME = "glaiveai/glaive-function-calling-v2"
 """Training dataset: 112,960 rows; tool definitions are in the `system` column."""
+
+DATASET_REVISION = "e7f4b6456019f5d8bcb991ef0dd67d8ff23221ac"
+"""Commit of the dataset repository."""
 
 CHAT_TEMPLATE_PATH = Path(__file__).with_name("chat_template.jinja")
 """The model card's tool-calling template with one fix. Used in training and by vLLM."""
@@ -27,7 +33,7 @@ MAX_SEQ_LENGTH = 4096
 """Maximum sequence length for training. Reduce if running out of memory."""
 
 LORA_R = 16
-"""LoRA rank. Higher values = more parameters = better quality but slower."""
+"""LoRA rank. A higher rank adds trainable weights. Above 16, vLLM needs `--max-lora-rank`."""
 
 LORA_ALPHA = 32
 """LoRA alpha. The update is scaled by LORA_ALPHA / LORA_R (2 here)."""

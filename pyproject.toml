@@ -39,12 +39,12 @@ ignore = ["E501"]
 
 [tool.pyrefly]
 preset = "basic"
-search-path = ["src"]
+search-path = ["src", "scripts", "tests"]
 # Installed only on Linux, or only for one command.
 ignore-missing-imports = ["unsloth.*", "openai.*"]
 
 [tool.pytest.ini_options]
-pythonpath = ["src"]
+pythonpath = ["src", "scripts"]
 
 [tool.skylos]
 # Local files that are not in Git.
@@ -58,7 +58,7 @@ max_quality = 100000 # complexity and style findings are advice
 # Four accepted, each in a part that this project does not use:
 # - datasets, GHSA-379c-qx7v-6h59: loaders for folders. The demo reads one pinned JSON file.
 # - fsspec, GHSA-27vj-qcqg-25rc: ReferenceFileSystem.
-# - pillow, GHSA-rr9w-vmjp-9cg9: ImageMath.
+# - pillow, GHSA-rr9w-vmjp-9cg9: ImageMath. No release has the fix yet (December 2026).
 # - transformers, GHSA-p9cj-vqc4-6qf6: the `transformers serve` command.
 # Unsloth 2026.12 needs datasets below 5 and transformers up to 5.18.0. Look again with the next
 # Unsloth release.
