@@ -39,7 +39,7 @@ def parse_chat(chat: str) -> list[dict]:
     """Split the glaive `chat` string into messages; assistant calls become `tool_calls`."""
     parts = TURN.split(chat)
     messages = []
-    for marker, text in zip(parts[1::2], parts[2::2]):
+    for marker, text in zip(parts[1::2], parts[2::2], strict=True):
         text = text.replace("<|endoftext|>", "").strip()
         message = {"role": ROLES[marker], "content": text}
         if marker == "ASSISTANT" and "<functioncall>" in text:
