@@ -8,17 +8,7 @@ Usage:
 
 import argparse
 
-import unsloth  # noqa: F401  # Must load before trl and transformers so its patches apply
-
 from unsloth_demo.config import DEFAULT_OUTPUT_DIR
-from unsloth_demo.data import load_glaive_dataset
-from unsloth_demo.model import (
-    load_model_and_tokenizer,
-    save_gguf,
-    save_lora_adapter,
-    save_merged_model,
-)
-from unsloth_demo.training import train
 
 
 def parse_args() -> argparse.Namespace:
@@ -66,6 +56,19 @@ Every run trains; --merge and --gguf add exports after training.
 def main():
     """Main entry point for fine-tuning."""
     args = parse_args()
+
+    # Imported here, so that --help works on a computer without Unsloth. Unsloth must load
+    # before trl and transformers so its patches apply.
+    import unsloth  # noqa: F401
+
+    from unsloth_demo.data import load_glaive_dataset
+    from unsloth_demo.model import (
+        load_model_and_tokenizer,
+        save_gguf,
+        save_lora_adapter,
+        save_merged_model,
+    )
+    from unsloth_demo.training import train
 
     # Load model with LoRA adapters
     model, tokenizer = load_model_and_tokenizer()

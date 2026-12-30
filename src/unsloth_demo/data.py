@@ -15,7 +15,7 @@ them with `tokenizer.apply_chat_template`, so a training row uses the same templ
 import json
 import re
 
-from .config import DATASET_NAME, EVAL_FRACTION, RANDOM_SEED
+from .config import DATASET_NAME, DATASET_REVISION, EVAL_FRACTION, RANDOM_SEED
 
 TURN = re.compile(r"(?:^|\n\n)(USER|ASSISTANT|FUNCTION RESPONSE): ?")
 # Most glaive calls quote the arguments object: "arguments": '{"city": "Paris"}'
@@ -39,7 +39,7 @@ def parse_chat(chat: str) -> list[dict]:
     """Split the glaive `chat` string into messages; assistant calls become `tool_calls`."""
     parts = TURN.split(chat)
     messages = []
-    for marker, text in zip(parts[1::2], parts[2::2]):
+    for marker, text in zip(parts[1::2], parts[2::2], strict=True):
         text = text.replace("<|endoftext|>", "").strip()
         message = {"role": ROLES[marker], "content": text}
         if marker == "ASSISTANT" and "<functioncall>" in text:
@@ -89,9 +89,7 @@ def load_glaive_dataset(tokenizer, max_samples: int | None = None):
     from datasets import load_dataset
 
     print(f"Loading {DATASET_NAME} dataset...")
-    dataset = load_dataset(
-        DATASET_NAME, revision="e7f4b6456019f5d8bcb991ef0dd67d8ff23221ac", split="train"
-    )
+    dataset = load_dataset(DATASET_NAME, revision=DATASET_REVISION, split="train")
 
     if max_samples:
         dataset = dataset.shuffle(seed=RANDOM_SEED).select(range(min(max_samples, len(dataset))))

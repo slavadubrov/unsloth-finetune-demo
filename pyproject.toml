@@ -1,20 +1,19 @@
 [project]
 name = "unsloth-finetune-demo"
 version = "0.2.0"
-description = "Unsloth fine-tuning demo for Nemotron-Nano-4B on function calling"
+description = "Fine-tune a 4B model for function calling with Unsloth and LoRA, then serve it with vLLM or llama.cpp"
 readme = "README.md"
-requires-python = ">=3.12,<3.15"
+license = "MIT"
+license-files = ["LICENSE"]
+requires-python = ">=3.12"
 dependencies = [
-    "pillow", "jinja2", "transformers", "datasets", "trl",
+    "datasets",
     "peft>=0.18.0",
+    "torch",
+    "transformers",
+    "trl",
+    # Only for training and `infer`. The tests and the template check run without it.
     "unsloth>=2026.12.13; sys_platform == 'linux'",
-    "unsloth-zoo>=2026.12.10; sys_platform == 'linux'",
-]
-
-[project.optional-dependencies]
-vllm = [
-    "vllm>=0.35; sys_platform == 'linux'",
-    "openai",
 ]
 
 [project.scripts]
@@ -35,20 +34,43 @@ target-version = "py312"
 src = ["src"]
 
 [tool.ruff.lint]
-select = ["E", "F", "I", "UP"]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+ignore = ["E501"]
+
+[tool.pyrefly]
+preset = "basic"
+search-path = ["src", "scripts", "tests"]
+# Installed only on Linux, or only for one command.
+ignore-missing-imports = ["unsloth.*", "openai.*"]
 
 [tool.pytest.ini_options]
-pythonpath = ["src"]
+pythonpath = ["src", "scripts"]
+
+[tool.skylos]
+# Local files that are not in Git.
+exclude = [".env", ".env.*", ".skylos", "data", "outputs", "serving", "llama.cpp"]
+# Pyrefly checks the types here, and there is no pre-commit file.
+ignore = ["SKY-R101", "SKY-R104"]
+
+[tool.skylos.gate]
+max_high = 0
+max_quality = 100000 # complexity and style findings are advice
+# Four accepted, each in a part that this project does not use:
+# - datasets, GHSA-379c-qx7v-6h59: loaders for folders. The demo reads one pinned JSON file.
+# - fsspec, GHSA-27vj-qcqg-25rc: ReferenceFileSystem.
+# - pillow, GHSA-rr9w-vmjp-9cg9: ImageMath. No release has the fix yet (December 2026).
+# - transformers, GHSA-p9cj-vqc4-6qf6: the `transformers serve` command.
+# Unsloth 2026.12 needs datasets below 5 and transformers up to 5.18.0. Look again with the next
+# Unsloth release.
+max_dependency_vulnerabilities = 4
 
 [dependency-groups]
-dev = ["ruff", "pyrefly", "pytest"]
+dev = [
+    "pyrefly",
+    "pytest",
+    "ruff",
+    "skylos",
+]
 
 [tool.uv]
-# Avoid the affected orjson serializer in GHSA-gxwc-9pfr-x84p.
-constraint-dependencies = ["orjson>=3.11.6,<3.12"]
-environments = ["sys_platform == 'linux' and platform_machine != 's390x'", "sys_platform == 'darwin'", "sys_platform == 'win32'"]
 exclude-newer = "7 days"
-
-# Upstream fix for GHSA-rr9w-vmjp-9cg9. Switch back to PyPI after the fixed release.
-[tool.uv.sources]
-pillow = { git = "https://github.com/python-pillow/Pillow.git", rev = "f1d7ae17507a9131ee5f7599dd045a6ef4d40e08" }
